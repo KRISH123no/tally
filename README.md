@@ -128,14 +128,14 @@ Bugs the suite caught while this was being written:
 
 | File | Lines | Role |
 |---|---:|---|
-| `cli.py` | 353 | the commands |
+| `cli.py` | 352 | the commands |
 | `report.py` | 308 | aggregation, bars, the timeline strip |
-| `sessionize.py` | 307 | spans, idle correction, gaps, interruptions |
+| `sessionize.py` | 306 | spans, idle correction, gaps, interruptions |
 | `rules.py` | 222 | classification and redaction |
 | `store.py` | 197 | SQLite, local day boundaries, relabelling |
-| `daemon.py` | 174 | the collector loop and the launchd agent |
-| `sampler.py` | 150 | the only file that knows this is a Mac |
-| `demo.py` `model.py` | 175 | a generated day, and the three types |
+| `daemon.py` | 179 | the collector loop and the launchd agent |
+| `sampler.py` | 151 | the only file that knows this is a Mac |
+| `demo.py` `model.py` | 168 | a generated day, and the three types |
 
 1,892 lines of implementation, 978 of tests.
 
