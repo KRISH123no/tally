@@ -128,3 +128,12 @@ def test_a_browser_takes_the_colour_it_spent_longest_in():
     from tally.report import category_of
 
     assert category_of(sessionize(samples), "app")["Chrome"] == "media"
+
+
+def test_a_laptop_locked_overnight_is_not_eight_hours_at_the_desk():
+    from tally.model import LOCKED
+
+    samples = [*stream(("Code", 20)), *stream((LOCKED, 900), start=1_000_000.0 + 20 * 30)]
+    at_machine, active = wall_and_active(samples, sessionize(samples))
+    assert at_machine == pytest.approx(20 * INTERVAL)
+    assert active == pytest.approx(20 * INTERVAL)

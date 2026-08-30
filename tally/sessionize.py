@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from itertools import pairwise
 from statistics import median
 
-from .model import Interruption, Sample, Session
+from .model import LOCKED, Interruption, Sample, Session
 
 #: How often the collector is meant to fire.
 INTERVAL = 30.0
@@ -130,7 +130,13 @@ def spans(
 
         end = sample.ts + width
 
-        if following is not None and not gap_after:
+        if sample.app == LOCKED:
+            # A locked screen is absence, whatever the idle clock reads. Lock
+            # the Mac ten seconds after typing and the idle clock is still
+            # inside the grace period, which would otherwise score the whole
+            # night as work.
+            active = 0.0
+        elif following is not None and not gap_after:
             # The next reading pins down the last moment of real input:
             # it was `idle` seconds before that reading was taken.
             last_input = following.ts - following.idle

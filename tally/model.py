@@ -13,6 +13,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 
+#: The app name recorded while the screen is locked. Recorded rather than
+#: dropped — knowing the machine sat locked from 14:00 to 15:20 is information,
+#: and a hole in the samples is not. Lives here, not in the sampler, because
+#: the arithmetic needs to know about it and the arithmetic never touches a Mac.
+LOCKED = "(locked)"
+
 
 @dataclass(frozen=True, slots=True)
 class Sample:

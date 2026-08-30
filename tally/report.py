@@ -16,7 +16,7 @@ from collections.abc import Sequence
 from datetime import date, datetime
 from statistics import median
 
-from .model import Sample, Session
+from .model import LOCKED, Sample, Session
 from .sessionize import MAX_SPAN, infer_interval, totals
 
 BLOCKS = " ▏▎▍▌▋▊▉█"
@@ -31,6 +31,7 @@ CATEGORIES = {
     "media": ("v", "\033[38;5;169m"),
     "study": ("s", "\033[38;5;227m"),
     "admin": ("a", "\033[38;5;245m"),
+    "away": ("_", "\033[38;5;238m"),
     "other": ("·", "\033[38;5;240m"),
 }
 RESET = "\033[0m"
@@ -186,6 +187,8 @@ def wall_and_active(samples: Sequence[Sample], sessions: Sequence[Session]) -> t
     ceiling = max(MAX_SPAN, interval * 2.5)
     at_machine = 0.0
     for index, sample in enumerate(samples):
+        if sample.app == LOCKED:
+            continue  # a laptop locked overnight is not eight hours at the desk
         if index + 1 >= len(samples):
             at_machine += interval
             continue

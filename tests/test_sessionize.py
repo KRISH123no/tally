@@ -3,7 +3,7 @@
 import pytest
 from conftest import INTERVAL, stream
 
-from tally.model import Sample
+from tally.model import LOCKED, Sample
 from tally.sessionize import MAX_SPAN, infer_interval, sessionize, spans, totals
 
 # ------------------------------------------------------------------- spans
@@ -232,3 +232,25 @@ def test_a_short_first_stretch_does_not_define_the_whole_session():
         ("Code", 1, {"category": "other"}), ("Code", 60, {"category": "code"})
     )
     assert sessionize(samples)[0].category == "code"
+
+
+# ------------------------------------------------------------------ locked
+
+
+def test_a_locked_screen_is_never_active():
+    """Lock the Mac ten seconds after typing and the idle clock still reads
+    ten seconds — which the grace period would happily call work."""
+    samples = stream((LOCKED, 20, {"idle": 5.0}))
+    assert all(s.active == 0.0 for s in spans(samples))
+
+
+def test_locking_ends_the_session_you_were_in():
+    sessions = sessionize(stream(("Code", 20), (LOCKED, 20), ("Code", 20)))
+    assert [s.app for s in sessions] == ["Code", LOCKED, "Code"]
+
+
+def test_a_brief_lock_is_not_folded_into_the_session_as_a_glance():
+    """Locking for a minute is leaving, not glancing at another window."""
+    sessions = sessionize(stream(("Code", 20), (LOCKED, 1), ("Code", 20)))
+    locked = [c for s in sessions for c in s.interruptions if c.app == LOCKED]
+    assert all(c.active == 0.0 for c in locked)

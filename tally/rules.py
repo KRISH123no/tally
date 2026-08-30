@@ -71,6 +71,10 @@ DEFAULT_RULES = """\
 #
 # Titles are matched after redaction.
 
+[[rule]]                            # the screen was locked; not a real app
+app = '''^\\(locked\\)$'''
+category = "away"
+
 [[rule]]                            # editors: the project is in the title
 title = '''(?:^|[-—|] )(?P<project>[A-Za-z0-9_.-]+)(?:\\s*[-—|]\\s*(?:Visual Studio Code|Cursor|Zed))'''
 category = "code"

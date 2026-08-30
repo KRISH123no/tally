@@ -90,7 +90,7 @@ tally collect --no-titles
 ## What the tests check
 
 ```bash
-pytest -q      # 111 tests, under a second
+pytest -q      # 116 tests, under a second
 ruff check .
 ```
 
@@ -129,15 +129,15 @@ Bugs the suite caught while this was being written:
 | File | Lines | Role |
 |---|---:|---|
 | `cli.py` | 353 | the commands |
-| `report.py` | 305 | aggregation, bars, the timeline strip |
-| `sessionize.py` | 300 | spans, idle correction, gaps, interruptions |
-| `rules.py` | 218 | classification and redaction |
+| `report.py` | 308 | aggregation, bars, the timeline strip |
+| `sessionize.py` | 307 | spans, idle correction, gaps, interruptions |
+| `rules.py` | 222 | classification and redaction |
 | `store.py` | 197 | SQLite, local day boundaries, relabelling |
-| `daemon.py` | 162 | the collector loop and the launchd agent |
-| `sampler.py` | 154 | the only file that knows this is a Mac |
-| `demo.py` `model.py` | 162 | a generated day, and the three types |
+| `daemon.py` | 174 | the collector loop and the launchd agent |
+| `sampler.py` | 150 | the only file that knows this is a Mac |
+| `demo.py` `model.py` | 175 | a generated day, and the three types |
 
-1,867 lines of implementation, 905 of tests.
+1,892 lines of implementation, 978 of tests.
 
 ## Not implemented
 
@@ -149,6 +149,7 @@ Bugs the suite caught while this was being written:
   distraction. The rules can only judge by app and title.
 - **Idle is system-wide.** Watching a two-hour film registers as two hours at the machine and almost
   no active time. That is arguably correct, and it will still look wrong the first time you see it.
+  A *locked* screen is different — that is scored as away outright, whatever the idle clock says.
 - **No goals, streaks or nagging.** It reports. It does not have opinions about your day.
 
 ## Licence

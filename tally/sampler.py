@@ -25,12 +25,9 @@ from __future__ import annotations
 import subprocess
 import time
 
-from .model import Sample
+from .model import LOCKED, Sample
 
-#: What the app is called when the screen is locked. Recorded rather than
-#: dropped: knowing the machine sat locked from 14:00 to 15:20 is information,
-#: and a hole in the samples is not.
-LOCKED = "(locked)"
+__all__ = ["LOCKED", "Backend"]
 
 _OSASCRIPT_TITLE = (
     'tell application "System Events" to tell '

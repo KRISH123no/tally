@@ -20,6 +20,7 @@ import signal
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 from .rules import Rules
@@ -42,12 +43,20 @@ def collect(
     limit: int | None = None,
     backend: Backend | None = None,
     verbose: bool = False,
+    now: Callable[[], float] = time.time,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> int:
-    """Sample until told to stop. Returns how many samples were written."""
+    """Sample until told to stop. Returns how many samples were written.
+
+    ``now`` and ``sleep`` are injected so the pacing can be tested against a
+    clock that does not tick on its own. Asserting on real sleeps means
+    asserting on the scheduler's mood, which is how you get a test that passes
+    on a laptop and fails on a busy build machine.
+    """
     backend = backend or Backend(titles=titles)
     pending: list = []
     written = 0
-    last_flush = time.monotonic()
+    last_flush = now()
     running = True
 
     def stop(_signum, _frame):
@@ -58,7 +67,7 @@ def collect(
 
     try:
         while running:
-            sample = rules.apply(backend.sample())
+            sample = rules.apply(backend.sample(now=now()))
             pending.append(sample)
             if verbose:
                 print(
@@ -67,23 +76,23 @@ def collect(
                     flush=True,
                 )
 
-            now = time.monotonic()
-            if len(pending) >= BATCH or now - last_flush >= FLUSH_AFTER:
+            moment = now()
+            if len(pending) >= BATCH or moment - last_flush >= FLUSH_AFTER:
                 written += store.extend(pending)
                 pending.clear()
-                last_flush = now
+                last_flush = moment
 
             if limit is not None and written + len(pending) >= limit:
                 break
 
             # Wake on the interval boundary, not the interval after whatever
             # the last sample happened to cost.
-            target = (int(time.time() / interval) + 1) * interval
+            target = (int(now() / interval) + 1) * interval
             while running:
-                remaining = target - time.time()
+                remaining = target - now()
                 if remaining <= 0:
                     break
-                time.sleep(min(remaining, 0.5))
+                sleep(min(remaining, 0.5))
     finally:
         written += store.extend(pending)
         for sig, handler in zip((signal.SIGINT, signal.SIGTERM), previous, strict=True):

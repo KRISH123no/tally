@@ -13,6 +13,19 @@ from tally.rules import Rules
 from tally.store import Store
 
 
+class Clock:
+    """Time that moves only when something sleeps."""
+
+    def __init__(self, start: float = 1_000_000.0) -> None:
+        self.t = start
+
+    def now(self) -> float:
+        return self.t
+
+    def sleep(self, seconds: float) -> None:
+        self.t += seconds
+
+
 class FakeBackend:
     """A Mac that always says the same thing, as fast as it is asked."""
 
@@ -51,12 +64,41 @@ def test_a_half_full_batch_is_still_flushed_on_the_way_out(store):
     assert store.count() == 3
 
 
-def test_samples_land_on_the_interval_not_drifting_past_it(store):
-    """The loop sleeps until the next boundary, so gaps stay near the interval."""
-    collect(store, Rules.default(), interval=0.05, limit=6, backend=FakeBackend())
+def test_samples_land_exactly_on_the_interval(store):
+    """Sleeping for the interval drifts; sleeping *until* the boundary does not.
+
+    Driven by a clock that only moves when the loop sleeps, so this asserts on
+    the pacing rather than on how busy the machine was.
+    """
+    clock = Clock()
+    collect(
+        store,
+        Rules.default(),
+        interval=30.0,
+        limit=6,
+        backend=FakeBackend(),
+        now=clock.now,
+        sleep=clock.sleep,
+    )
     stamps = [s.ts for s in store.between(0, 9e9)]
     gaps = [b - a for a, b in itertools.pairwise(stamps)]
-    assert all(0.0 < gap <= 0.12 for gap in gaps), gaps
+    assert gaps[1:] == [30.0] * 4, gaps
+
+
+def test_the_first_sample_pulls_the_rest_onto_the_grid(store):
+    """Started at :17, the second sample lands on :30, not at :47."""
+    clock = Clock(start=1_000_000.0 + 17.0)
+    collect(
+        store,
+        Rules.default(),
+        interval=30.0,
+        limit=2,
+        backend=FakeBackend(),
+        now=clock.now,
+        sleep=clock.sleep,
+    )
+    stamps = [s.ts for s in store.between(0, 9e9)]
+    assert stamps[1] % 30.0 == 0.0
 
 
 # ----------------------------------------------------------------- launchd
