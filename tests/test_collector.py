@@ -221,3 +221,23 @@ def test_prune_keeps_the_recent_and_drops_the_rest(capsys, tmp_path):
     assert code == 0 and "deleted 10" in out
     with Store(path) as store:
         assert store.count() == 10
+
+
+def test_status_works_where_there_is_no_launchd(capsys, db, monkeypatch):
+    """Reporting on a database copied off a Mac must not need launchctl."""
+    import tally.daemon as daemon
+
+    def missing(*_args, **_kwargs):
+        raise FileNotFoundError("launchctl")
+
+    monkeypatch.setattr(daemon.subprocess, "run", missing)
+    code, out = run(capsys, "--db", db, "status")
+    assert code == 0 and "not running" in out
+
+
+def test_installing_off_a_mac_says_why_instead_of_crashing(capsys, monkeypatch):
+    import tally.daemon as daemon
+
+    monkeypatch.setattr(daemon.sys, "platform", "linux")
+    code, out = run(capsys, "install")
+    assert code == 1 and "macOS only" in out

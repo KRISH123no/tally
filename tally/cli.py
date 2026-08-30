@@ -113,7 +113,11 @@ def cmd_collect(args) -> int:
 def cmd_install(args) -> int:
     from .daemon import install, is_running
 
-    path = install(interval=args.interval)
+    try:
+        path = install(interval=args.interval)
+    except RuntimeError as error:
+        print(error)
+        return 1
     print(f"installed {path}")
     print("running" if is_running() else "installed but not running — check ~/.tally/collector.log")
     return 0

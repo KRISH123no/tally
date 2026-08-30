@@ -129,10 +129,18 @@ def build_plist(*, python: str | None = None, interval: float = 30.0) -> str:
 
 
 def _launchctl(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["launchctl", *args], capture_output=True, text=True)
+    try:
+        return subprocess.run(["launchctl", *args], capture_output=True, text=True)
+    except OSError:
+        # No launchd here, so there is no agent and never was. Reporting on an
+        # exported database from another machine is a reasonable thing to do,
+        # and it must not die on `status`.
+        return subprocess.CompletedProcess(args, 127, "", "launchctl not found")
 
 
 def install(*, interval: float = 30.0, python: str | None = None) -> Path:
+    if sys.platform != "darwin":
+        raise RuntimeError("the collector runs at login through launchd, which is macOS only")
     path = plist_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     (Path.home() / ".tally").mkdir(parents=True, exist_ok=True)
