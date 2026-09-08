@@ -333,6 +333,9 @@ def test_install_refuses_rather_than_writing_an_agent_that_will_crash(monkeypatc
     def refuse(_python):
         raise RuntimeError("cannot import tally: pip install -e .")
 
+    # Force the macOS path, or the platform guard answers first and this
+    # asserts on the wrong refusal.
+    monkeypatch.setattr(daemon.sys, "platform", "darwin")
     monkeypatch.setattr(daemon, "check_agent_can_start", refuse)
     monkeypatch.setattr(daemon, "plist_path", lambda: Path("/nonexistent/should-not-be-written"))
     code, out = run(capsys, "install")
