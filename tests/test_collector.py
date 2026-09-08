@@ -3,11 +3,12 @@
 import itertools
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
 from tally.cli import main
-from tally.daemon import LABEL, build_plist, collect
+from tally.daemon import BATCH, LABEL, build_plist, collect
 from tally.model import Sample
 from tally.rules import Rules
 from tally.store import Store
@@ -283,3 +284,75 @@ def test_installing_off_a_mac_says_why_instead_of_crashing(capsys, monkeypatch):
     monkeypatch.setattr(daemon.sys, "platform", "linux")
     code, out = run(capsys, "install")
     assert code == 1 and "macOS only" in out
+
+
+# --------------------------------------------------- the agent can start
+
+def test_the_agent_is_told_where_the_package_lives():
+    """launchd starts from /, so a source checkout is on no import path."""
+    from tally.daemon import build_plist, package_root
+
+    plist = build_plist()
+    assert "<key>PYTHONPATH</key>" in plist
+    assert str(package_root()) in plist
+
+
+def test_the_preflight_runs_the_real_interpreter_from_a_neutral_directory():
+    from tally.daemon import check_agent_can_start
+
+    check_agent_can_start(sys.executable)  # raises if it cannot
+
+
+def test_an_interpreter_that_cannot_import_tally_is_refused(monkeypatch):
+    """Better a clear error at install time than a crash loop in a log file."""
+    import subprocess as sp
+
+    import tally.daemon as daemon
+
+    monkeypatch.setattr(
+        daemon.subprocess, "run", lambda *a, **k: sp.CompletedProcess(a, 1, "", "boom")
+    )
+    with pytest.raises(RuntimeError, match="pip install -e"):
+        daemon.check_agent_can_start("/usr/bin/python3")
+
+
+def test_a_missing_interpreter_says_so(monkeypatch):
+    import tally.daemon as daemon
+
+    def gone(*_a, **_k):
+        raise FileNotFoundError("no such file")
+
+    monkeypatch.setattr(daemon.subprocess, "run", gone)
+    with pytest.raises(RuntimeError, match="cannot run"):
+        daemon.check_agent_can_start("/nope/python")
+
+
+def test_install_refuses_rather_than_writing_an_agent_that_will_crash(monkeypatch, capsys):
+    import tally.daemon as daemon
+
+    def refuse(_python):
+        raise RuntimeError("cannot import tally: pip install -e .")
+
+    monkeypatch.setattr(daemon, "check_agent_can_start", refuse)
+    monkeypatch.setattr(daemon, "plist_path", lambda: Path("/nonexistent/should-not-be-written"))
+    code, out = run(capsys, "install")
+    assert code == 1 and "pip install -e" in out
+
+
+def test_the_first_sample_is_written_immediately(store):
+    """So `tally status` proves the collector is alive without a five-minute wait."""
+    clock = Clock()
+    backend = FakeBackend()
+    rules = Rules.default()
+
+    collect(store, rules, interval=30.0, limit=1, backend=backend,
+            now=clock.now, sleep=clock.sleep)
+    assert store.count() == 1
+
+
+def test_and_then_it_goes_back_to_batching(store):
+    """Only the first is eager; the rest wait for a full batch."""
+    clock = Clock()
+    collect(store, Rules.default(), interval=30.0, limit=BATCH + 1,
+            backend=FakeBackend(), now=clock.now, sleep=clock.sleep)
+    assert store.count() == BATCH + 1

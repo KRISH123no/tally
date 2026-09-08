@@ -9,7 +9,7 @@ works out which stretches were real sittings, and tells you how fragmented your 
 stays in one SQLite file on your machine. Nothing is uploaded, and there is nothing to upload it to.
 
 ```bash
-pip install -e ".[mac,dev]"
+pip install -e ".[mac,dev]"     # not optional: launchd starts the agent from /
 tally demo             # see a report without waiting a week for data
 tally doctor           # what this Mac will and will not tell us
 tally install          # start collecting at login
@@ -90,7 +90,7 @@ tally collect --no-titles
 ## What the tests check
 
 ```bash
-pytest -q      # 116 tests, under a second
+pytest -q      # 123 tests, under a second
 ruff check .
 ```
 
@@ -133,11 +133,11 @@ Bugs the suite caught while this was being written:
 | `sessionize.py` | 306 | spans, idle correction, gaps, interruptions |
 | `rules.py` | 222 | classification and redaction |
 | `store.py` | 197 | SQLite, local day boundaries, relabelling |
-| `daemon.py` | 179 | the collector loop and the launchd agent |
+| `daemon.py` | 219 | the collector loop and the launchd agent |
 | `sampler.py` | 151 | the only file that knows this is a Mac |
 | `demo.py` `model.py` | 168 | a generated day, and the three types |
 
-1,892 lines of implementation, 978 of tests.
+1,932 lines of implementation, 1,051 of tests.
 
 ## Not implemented
 

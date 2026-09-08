@@ -77,7 +77,10 @@ def collect(
                 )
 
             moment = now()
-            if len(pending) >= BATCH or moment - last_flush >= FLUSH_AFTER:
+            # The very first sample is written straight away. Otherwise a fresh
+            # install reports an empty database for five minutes and there is
+            # no way to tell a working collector from a crashed one.
+            if written == 0 or len(pending) >= BATCH or moment - last_flush >= FLUSH_AFTER:
                 written += store.extend(pending)
                 pending.clear()
                 last_flush = moment
@@ -108,6 +111,38 @@ def plist_path() -> Path:
     return Path.home() / "Library" / "LaunchAgents" / f"{LABEL}.plist"
 
 
+def package_root() -> Path:
+    """The directory that has to be importable for ``python -m tally`` to work.
+
+    launchd starts an agent from ``/``, not from wherever you typed the install
+    command, so a source checkout that was never actually installed is on no
+    import path at all. Pinning it here means a cloned repo works without a
+    ``pip install`` — and if the repo is later moved, the check below says so
+    instead of the agent crash-looping into a log nobody reads.
+    """
+    return Path(__file__).resolve().parent.parent
+
+
+def check_agent_can_start(python: str) -> None:
+    """Run what launchd will run, from where launchd will run it."""
+    try:
+        done = subprocess.run(
+            [python, "-c", "import tally"],
+            capture_output=True,
+            text=True,
+            cwd="/",
+            env={**os.environ, "PYTHONPATH": str(package_root())},
+            timeout=30,
+        )
+    except OSError as error:
+        raise RuntimeError(f"cannot run {python}: {error}") from error
+    if done.returncode != 0:
+        raise RuntimeError(
+            f"{python} cannot import tally when started outside the repository.\n"
+            f"  install it into that interpreter first:  {python} -m pip install -e ."
+        )
+
+
 def build_plist(*, python: str | None = None, interval: float = 30.0) -> str:
     python = python or sys.executable
     log = Path.home() / ".tally" / "collector.log"
@@ -126,6 +161,10 @@ def build_plist(*, python: str | None = None, interval: float = 30.0) -> str:
         <string>--interval</string>
         <string>{interval:g}</string>
     </array>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PYTHONPATH</key><string>{package_root()}</string>
+    </dict>
     <key>RunAtLoad</key><true/>
     <key>KeepAlive</key><true/>
     <key>ProcessType</key><string>Background</string>
@@ -150,6 +189,7 @@ def _launchctl(*args: str) -> subprocess.CompletedProcess:
 def install(*, interval: float = 30.0, python: str | None = None) -> Path:
     if sys.platform != "darwin":
         raise RuntimeError("the collector runs at login through launchd, which is macOS only")
+    check_agent_can_start(python or sys.executable)
     path = plist_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     (Path.home() / ".tally").mkdir(parents=True, exist_ok=True)
