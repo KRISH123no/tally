@@ -359,3 +359,56 @@ def test_and_then_it_goes_back_to_batching(store):
     collect(store, Rules.default(), interval=30.0, limit=BATCH + 1,
             backend=FakeBackend(), now=clock.now, sleep=clock.sleep)
     assert store.count() == BATCH + 1
+
+
+# ------------------------------------------------- which app is in front
+
+def window(name, layer=0, pid=100):
+    return {"kCGWindowLayer": layer, "kCGWindowOwnerName": name, "kCGWindowOwnerPID": pid}
+
+
+def test_the_frontmost_ordinary_window_wins():
+    from tally.sampler import pick_frontmost
+
+    assert pick_frontmost([window("Safari"), window("Finder")]) == ("Safari", 100)
+
+
+def test_the_menu_bar_and_control_centre_are_not_what_you_are_looking_at():
+    """They sit on higher layers and are in every listing, always in front."""
+    from tally.sampler import pick_frontmost
+
+    listing = [
+        window("Control Centre", layer=25),
+        window("Window Server", layer=20),
+        window("Spotify", layer=0, pid=42),
+    ]
+    assert pick_frontmost(listing) == ("Spotify", 42)
+
+
+def test_a_nameless_window_is_skipped_rather_than_reported_as_unknown():
+    from tally.sampler import pick_frontmost
+
+    assert pick_frontmost([window(None), window("Mail", pid=7)]) == ("Mail", 7)
+
+
+def test_an_empty_screen_has_no_frontmost_app():
+    from tally.sampler import pick_frontmost
+
+    assert pick_frontmost([]) is None
+    assert pick_frontmost(None) is None
+
+
+def test_invisible_direction_marks_are_stripped_from_app_names():
+    """WhatsApp reports itself with a left-to-right mark in front of its name,
+    which makes a grouping key that never matches the same app twice."""
+    from tally.sampler import clean_name, pick_frontmost
+
+    assert clean_name("‎WhatsApp") == "WhatsApp"
+    assert pick_frontmost([window("‎WhatsApp")])[0] == "WhatsApp"
+
+
+def test_a_blank_name_does_not_become_an_empty_key():
+    from tally.sampler import clean_name
+
+    assert clean_name("   ") == "(unknown)"
+    assert clean_name(None) == "(unknown)"

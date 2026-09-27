@@ -27,7 +27,39 @@ import time
 
 from .model import LOCKED, Sample
 
-__all__ = ["LOCKED", "Backend"]
+__all__ = ["LOCKED", "Backend", "clean_name", "pick_frontmost"]
+
+#: Direction marks and other invisible formatting characters that some apps
+#: carry in their names. WhatsApp reports itself with a left-to-right mark in
+#: front, which turns a grouping key into one that never matches the same app.
+_INVISIBLE = dict.fromkeys(
+    [0x200E, 0x200F, 0x202A, 0x202B, 0x202C, 0x202D, 0x202E, 0x200B, 0xFEFF], None
+)
+
+
+def clean_name(name: str | None) -> str:
+    return (name or "").translate(_INVISIBLE).strip() or "(unknown)"
+
+
+def pick_frontmost(windows) -> tuple[str, int] | None:
+    """The owner of the frontmost ordinary window, from a window-server listing.
+
+    The listing comes back front to back. Layer 0 is where ordinary
+    application windows live; the menu bar, the Dock, Control Centre and
+    notification banners all sit on higher layers and are never what you are
+    looking at. Taking the first layer-0 entry is therefore the frontmost app.
+
+    Kept as a plain function over the listing so it can be tested without a
+    window server to ask.
+    """
+    for window in windows or []:
+        if window.get("kCGWindowLayer") != 0:
+            continue
+        name = clean_name(window.get("kCGWindowOwnerName"))
+        if name == "(unknown)":
+            continue
+        return name, int(window.get("kCGWindowOwnerPID") or 0)
+    return None
 
 _OSASCRIPT_TITLE = (
     'tell application "System Events" to tell '
@@ -78,10 +110,54 @@ class Backend:
     # ---------------------------------------------------------------- pieces
 
     def frontmost(self) -> tuple[str, str | None]:
+        """Which app is in front, asked of the window server rather than cached.
+
+        ``NSWorkspace.frontmostApplication`` is maintained by notifications
+        delivered through a run loop. A collector has no run loop, so it never
+        receives them: it latches onto whatever was in front when it started
+        and reports that forever. Nineteen days of this database say "Google
+        Chrome" for exactly that reason.
+
+        The window server is asked directly instead — no cache, no run loop,
+        no permission needed for the owner's name.
+        """
+        found = pick_frontmost(self._window_list())
+        if found is not None:
+            name, pid = found
+            return name, self._bundle_for(pid)
+
+        # Nothing on screen with an ordinary window: a full-screen space in
+        # transition, or every app hidden. Fall back, but service the run loop
+        # first so the answer is at least current.
+        self._pump()
         app = self._workspace.frontmostApplication()
         if app is None:
             return "(none)", None
-        return app.localizedName() or "(unknown)", app.bundleIdentifier()
+        return clean_name(app.localizedName()), app.bundleIdentifier()
+
+    def _window_list(self):
+        q = self._quartz
+        return q.CGWindowListCopyWindowInfo(
+            q.kCGWindowListOptionOnScreenOnly | q.kCGWindowListExcludeDesktopElements,
+            q.kCGNullWindowID,
+        )
+
+    def _bundle_for(self, pid: int) -> str | None:
+        if not pid:
+            return None
+        import AppKit
+
+        app = AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
+        return app.bundleIdentifier() if app is not None else None
+
+    def _pump(self) -> None:
+        """Let pending workspace notifications be delivered."""
+        try:
+            from CoreFoundation import CFRunLoopRunInMode, kCFRunLoopDefaultMode
+
+            CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.02, False)
+        except Exception:
+            pass
 
     def idle_seconds(self) -> float:
         q = self._quartz

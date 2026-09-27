@@ -27,7 +27,7 @@ year. `tally prune --days 365` drops anything older.
 
 | | | |
 |---|---|---|
-| **Which app is in front** | `NSWorkspace` | no permission |
+| **Which app is in front** | the window server, asked directly | no permission |
 | **Seconds since you last typed** | `CGEventSource` | no permission |
 | **The window's title** | Accessibility, falling back to AppleScript | Accessibility |
 
@@ -134,10 +134,10 @@ Bugs the suite caught while this was being written:
 | `rules.py` | 222 | classification and redaction |
 | `store.py` | 197 | SQLite, local day boundaries, relabelling |
 | `daemon.py` | 219 | the collector loop and the launchd agent |
-| `sampler.py` | 151 | the only file that knows this is a Mac |
+| `sampler.py` | 227 | the only file that knows this is a Mac |
 | `demo.py` `model.py` | 168 | a generated day, and the three types |
 
-1,932 lines of implementation, 1,051 of tests.
+2,008 lines of implementation, 1,107 of tests.
 
 ## Not implemented
 
